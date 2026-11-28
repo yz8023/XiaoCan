@@ -1,70 +1,80 @@
 # 小蚕净化 (XiaoCanPurify)
 
-针对小蚕霸王餐 (`com.realtech.xiaocan`) 的现代化 Xposed / LSPosed API 102 净化模块。
+针对小蚕霸王餐 (`com.realtech.xiaocan`) 的现代化 Xposed / LSPosed (libxposed API 102) 净化模块.
 
-## 功能特性
+## 版本与适配
 
-1. **去除所有广告 (All Ads Removal)**
-   - **冷启动开屏广告**：自动秒跳 `SplashActivity` / `BaseAdActivity` 进入主界面。
-   - **切后台热启动开屏**：拦截 `SplashAdUtils.initAd` 与 `SplashAdPlacementManager.refreshAsync`，彻底阻断回到前台时的开屏广告。
-   - **全屏/激励/插屏广告**：拦截并自动关闭穿山甲 (CSJ/Pangle)、优量汇 (GDT)、快手 (Kwad)、Sigmob、Baidu、ToBid/WindMill、Beizi 等第三方 SDK 广告 Activity。
-   - **信息流与卡片广告**：屏蔽 `BaseBqtContainerView` 与 `BqtAdContainerView`，置为 `View.GONE` 且零宽高；桩化 `AdServiceFactoryImpl` 广告流。
-   - **Flutter 广告插件**：拦截 `AmSdkPlugin`、`AmInterstitialAdHandler` 及 `WindmillAdPlugin` 的 MethodChannel 广告分发。
-   - **静默任务引擎**：阻断 `SilentTaskEngine.start`，禁用后台隐蔽任务加载与上报。
-   - **首页广告元素**：隐藏 `HomeRedPackRainFabView` (浮动红包)、`HomeNewUserFabView` (新手引导)、顶部横幅 Banner、搜索右侧 Banner (`HomeAppBarLayoutView`)。
+- **当前版本**: `2.1.1-yz.1` (`versionCode=29`), 基于上游 2.1.1
+- **已核对宿主版本**: 小蚕霸王餐 `3.23.0` (`3070`)、`3.21.2` (`2985`)
+- **系统要求**: Android 8.0+ (`minSdk=26`), LSPosed / 兼容 libxposed API 102 的框架
+- **更新记录**: 完整变更见 [CHANGELOG.md](CHANGELOG.md)
 
-2. **去除各类弹窗 (Popups Removal)**
-   - **首页营销活动弹窗**：自动拦截 `SharerHomePopupDialog`、`FirstOrderFullAmountAgencyDialog` (首单全返)。
-   - **红包与商城弹窗**：拦截 `DouyinMallBonusDialog`、生日/周年庆蛋糕弹窗、分享奖励弹窗 (`OpenSchoolshareDialog`, `AnnualReportShareDialog` 等)。
-   - **应用升级弹窗**：拦截 `AppUpdateServiceImpl.checkUpdate` 与 `MainViewModel.checkUpdate`，彻底杜绝强更/检查更新弹窗。
-   - **元宝与通知弹窗**：拦截 `MainViewModel.checkSyceeUpdateDialog`、`checkSchoolStarts` 与 `takeGiftReq`。
-   - **全局弹窗队列**：净化 `DialogUtils.addDialog` 与 Kuikly `GlobalDialogQueue.show`，阻断营销类弹窗入队。
+### 近期版本亮点
 
-3. **精简底部导航栏 (Bottom Navigation Simplification)**
-   - 彻底移除中间的「会员」(VIP) 与「福利/赚钱」(Task/Benefit) 两个冗余标签。
-   - 底部导航栏仅保留三个核心 Tab：
-     1. **首页** (`HOME`)
-     2. **订单** (`ORDER`)
-     3. **我** (`USER`)
-   - 联动 ViewPager2，Tab 索引无缝重映射，保留原有的到店/订单交互以及「我的」页面切换与未读提醒逻辑。
+- **2.1.1**: 底栏「首页 / 订单 / 会员 / 福利」拆为独立即时开关 (默认保留首页、订单、我的; 四项全隐藏时自动保留首页, 「我的」始终保留); 修复隐藏「会员」后点击「领元宝」无响应的问题, 自动兜底打开独立元宝乐园页; 新增「屏蔽会员页『激活SVIP』标签」即时开关.
+- **2.1**: 适配小蚕 `3.23.0` (`3070`), 恢复「模块设置」入口和底栏「订单」标签; 补拦新版插屏/横幅广告、首页通知与会员弹窗、详情页促销气泡、福利页推广跳转与搜券退出挽留; 新增「屏蔽首页大牌券专享活动」与「隐藏底栏『订单』」; 首页去横幅后统一为浅橙底色, 修复设置页夜间模式对比度及偶发崩溃.
+- **2.0**: 移除独立桌面图标与自带页面, 将模块设置页内置到小蚕「我的 → 设置」中; 将页面净化规则拆分为可单独控制的开关, 点按即保存且大多数即时生效; 新增首页免单/周年庆弹窗拦截、上传凭证页原生广告清理、提现成功页公众号关注推广关闭与新店推荐任务全套屏蔽.
 
-4. **网络层过滤 (Network Layer Filtering)**
-   - 动态注入 OkHttp Interceptor，针对 `/g/pa` (placement 广告配置)、AdProLink、Sigmob、1rtb、Pangle、GDT、Kwad、Burying 埋点等流量实施本地拦截，返回纯净空响应。
+## 核心能力
 
-5. **运行日志 (Diagnostics Log)**
-   - 日志默认关闭：打开「小蚕净化」App，在「运行日志」处开启开关，然后重启小蚕霸王餐生效。
-   - 开启后模块把运行日志写入目标应用外部目录：`Android/data/com.realtech.xiaocan/files/XiaoCanPurify.log`
-   - 尽力额外写入 `Download/XiaoCanPurify.log`（设备允许时）和应用私有目录。
-   - 任何线程（包括 OkHttp Dispatcher）的未捕获崩溃都会自动记录完整堆栈后进程才退出。
+### 1. 全局基础净化 (默认常驻)
 
-## 最新版本
+以下全局能力始终生效, 不受单个页面布局开关影响:
 
-当前版本: **1.2.1** (`versionCode=4`), 基于上游 1.2, 针对小蚕 **3.21.2** 核对并测试.
+- **广告过滤**: 跳过冷启动与切后台热启动开屏广告; 自动关闭穿山甲 (CSJ/Pangle)、优量汇 (GDT)、快手 (Kwad)、Sigmob、Baidu、ToBid/WindMill、Beizi 等第三方广告 Activity; 拦截 Flutter 广告插件 (`AmSdkPlugin`、`AmInterstitialAdHandler`、`WindmillAdPlugin`) 与静默任务引擎 (`SilentTaskEngine`).
+- **弹窗拦截**: 拦截应用升级/强更检查、首页营销活动、红包/商城、生日/周年庆、元宝/通知、淘宝未安装领红包提示及 Kuikly / `DialogUtils` 全局营销弹窗队列.
+- **网络与桥接过滤**: 注入 OkHttp 拦截器并过滤 Flutter `NativeHttpBridge`, 阻断第三方广告上报、埋点、搜索发现推荐词与提现页/提现成功弹窗广告位 (`WITHDRAWAL_SUCCESS_POPUP`、`WITHDRAWALPAGE_POPUP`、`8876` 等), 保留正常提现、订单与混合业务请求.
+- **外跳与挽留保护**: 在报名发起阶段开启自动外跳保护, 拦截商家 App 自动拉起与启动确认提示 (显式手动进店或超时后放行, 不拦截支付/登录); 拦截福利网页「跳转领取大额福利」推广跳转与搜券退出挽留.
 
-- 新增运行日志功能: 打开「小蚕净化」App, 在「运行日志」处开启开关并重启小蚕生效, 运行日志与未捕获崩溃堆栈写入 `Android/data/com.realtech.xiaocan/files/XiaoCanPurify.log`, 便于真机问题排查.
-- 网络拦截器崩溃安全加固: 广告过滤、模拟响应与放行全程捕获异常, OkHttp 调度线程不会再把模块内部异常抛回目标应用导致闪退.
-- 模块内部日志统一走运行日志通道, 受「运行日志」开关控制.
-- 推送 `main` 由 GitHub Actions 自动构建并发布 Release, 版本标签 `1.2.1`.
+### 2. 可配置页面净化 (内置 44 项开关)
 
-上游 1.2 的完整更新内容见 [更新日志](CHANGELOG.md).
+模块没有桌面图标或独立应用界面, 设置入口直接集成在小蚕内部:
 
-## 回归测试
+- **入口路径**: 打开小蚕 → **我的** → **设置** → 在「基础设置」下方点击 **小蚕净化设置** / **模块设置**.
+- **保存与生效**: 点按开关即落盘, 无需保存按钮. 其中 34 项支持**即时生效**, 其余 10 项涉及结构与初始化的规则在修改后会在底部弹出重启提示条, 点击「立即重启」即可重拉小蚕, 不影响登录状态与订单.
+- **四个场景分页**:
+  - **首页 (12 项)**: 净化状态栏与节日主题、隐藏搜索框营销词与右侧横幅、隐藏顶部横幅与推广背景、隐藏红包快捷菜单、隐藏信息流推广、屏蔽首页大牌券专享活动、隐藏顶部订单推广横幅、隐藏浮动入口与底部推广、屏蔽下拉第二层 (保留普通下拉刷新)、隐藏「你有一单可免单」弹窗.
+  - **订单 (12 项, 含活动详情)**: 隐藏订单页挑战横条/卡片、免单邀请、列表推广图、原生广告、提示横幅、奖励操作按钮与原生上传凭证页广告占位; 隐藏活动详情页广告/促销气泡与「分享赚豆」入口; 新店推荐任务成套控制 (屏蔽任务网页含手动打开、阻止离开详情自动跳转、关闭网页退出挽留).
+  - **我的 (14 项, 含会员与提现)**: 隐藏百度广告位、商业推广宫格、公告横幅、浮动入口、底部奖励推广、新手提示、快捷菜单、商家入口、服务区、图片推广、「赚钱」入口与待领徽标、提现旁会员轮播; 屏蔽会员页「激活SVIP」标签; 自动关闭提现成功页公众号关注推广.
+  - **全局 (6 项)**: 屏蔽底栏推广标签 (如购物返利/抖音补贴)、独立隐藏底栏「首页」「订单」「会员」「福利」(默认隐藏「会员」「福利」, 四项全隐藏时保留「首页」, 「我的」始终保留) 以及隐藏主界面浮动推广.
 
-本地运行 `powershell -File tests/run.ps1`, 需准备 JDK 17、Gradle 9.5.1 和 Android SDK 37.
-测试使用 JVM 接口替身调用生产 hook, 与真机验证分别记录.
+> 说明: 内置设置入口、原生上传凭证页去广告与新店推荐任务相关规则仅在已核对宿主版本 (`3.23.0` / `3.21.2`) 上按精确路由和类签名启用; 宿主未匹配或关闭开关时自动原样放行, 不修改凭证提交、失败提示或正常业务路由.
 
-## 同步上游
+## 安装与升级
 
-本仓库的上游是 `Jessire/XiaoCanPurify`, 本地功能以独立提交栈形式保存在上游历史之上.
-上游发新版后, 运行 `bash sync-upstream.sh` 即可把功能栈变基到上游最新版本, 本地功能自动保留.
+1. 从 [GitHub Releases](https://github.com/yz8023/XiaoCan/releases) 下载本仓库构建。上游 APK 可从 [上游 Releases](https://github.com/Jessire/XiaoCanPurify/releases) 获取，但与本仓库版本及签名可能不同。
+2. **升级提示**: 本仓库使用调试签名，能否覆盖安装取决于 APK 签名是否与已安装版本一致；签名不同需要先卸载，卸载可能清除模块数据，请先备份。
+3. 在 LSPosed Manager 中启用「小蚕净化」模块, 并在作用域中勾选 **小蚕霸王餐** (`com.realtech.xiaocan`).
+4. 强制停止并重新启动小蚕霸王餐即可生效.
 
-## 构建与安装
+## 开发与扩展
 
-- 编译环境：Microsoft JDK 17, Gradle 9.5.1, Android SDK 37 (compileSdk=37, minSdk=26)
-- 产物路径：`XiaoCanPurify-1.2.1-release.apk`（CI 产物暂名 `XiaoCanPurify-1.0.0-release.apk`，待凭据具备 workflow scope 后统一）
-- 推送到 `main` 会触发 GitHub Actions 自动构建并发布 Release（无需本地编译环境）
-- 安装步骤：
-  1. 将生成的 APK 安装到设备。
-  2. 在 LSPosed Manager 中启用「小蚕净化」模块。
-  3. 作用域勾选「小蚕霸王餐」(`com.realtech.xiaocan`)。
-  4. 强制停止并重新启动小蚕霸王餐即可享受清爽体验。
+### 构建环境
+
+- **JDK**: Microsoft JDK 17
+- **Gradle**: 9.5.1
+- **Android SDK**: `compileSdk=37`, `targetSdk=35`, `minSdk=26`
+- **Xposed API**: `io.github.libxposed:api:102.0.0` / `service:102.0.0`
+
+### 添加新净化开关
+
+在 `LayoutSettings.Item` 中新增枚举项并指定所属 `Category` 与文案, 将其归类到 `SettingsGroups` (以及需要热生效时加入 `LayoutSettings.HOT`), 再在对应 hook 中读取 `LayoutSettings.enabled(Item.你的项)` 即可自动出现在模块设置页中. 枚举名小写为持久化键名, 请勿重命名已有枚举项.
+
+### 回归测试
+
+在仓库根目录运行:
+
+```powershell
+powershell -File tests/run.ps1
+```
+
+测试基于 JVM 接口替身调用生产 hook 逻辑, 用于快速回归校验, 与真机实测结果分开记录.
+
+## 本仓库增强
+
+- **运行日志**：小蚕 → 我的 → 设置 → 小蚕净化设置 → 右上角「更多」→「运行日志设置」。默认关闭；修改后重启小蚕生效。开启后日志及未捕获异常堆栈写入 `Android/data/com.realtech.xiaocan/files/XiaoCanPurify.log`，也会尝试写入应用私有目录和下载目录。日志可能含敏感信息，分享前请检查。原版远程日志设置在未手动设置新开关时作为兼容回退。
+- **网络拦截容错**：过滤或模拟响应内部失败时尽量放行，反射调用失败转换为 `IOException`；原始网络异常按其类型传递。
+- **上游同步**：`bash sync-upstream.sh` 使用普通合并保留本仓库历史；出现冲突时需人工处理，避免强制推送。
+- CI 当前发布文件名仍为 `XiaoCanPurify-1.0.0-release.apk`，以模块实际版本号为准；使用调试签名，跨构建或与上游 APK 签名不一致时不能直接覆盖安装。卸载可能清除模块数据，请先备份。
+
+本仓库的合并版本需要在设备上验证；上游文档中的宿主适配说明不代表本分支已经完成真机测试。

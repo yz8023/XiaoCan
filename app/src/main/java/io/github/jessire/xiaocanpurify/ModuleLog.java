@@ -20,9 +20,8 @@ import io.github.libxposed.api.XposedInterface;
  * File-backed logger for the XiaoCanPurify module.
  *
  * <p>Logging is <b>disabled by default</b> and can be turned on from the module app's settings.
- * The setting lives in the framework remote preferences group {@link #PREFS_GROUP}
- * ({@link #KEY_ENABLED}), written from {@link MainActivity} and read back (read-only) in the
- * target process.</p>
+ * The setting is stored in host preferences and configured from the in-host settings page.
+ * A legacy remote preference is used as a fallback for existing installations.</p>
  *
  * <p>When enabled, entries are written to
  * {@code Android/data/com.realtech.xiaocan/files/XiaoCanPurify.log} (plus a best-effort copy in
@@ -33,6 +32,7 @@ public final class ModuleLog {
     public static final String PREFS_GROUP = "xiaocanpurify";
     public static final String KEY_ENABLED = "enable_log";
 
+    private static final String HOST_PREFS = "xiaocanpurify_diagnostics";
     private static final String TAG = "XiaoCanPurify";
     private static final String FILE_NAME = "XiaoCanPurify.log";
     private static final long MAX_BYTES = 2L * 1024 * 1024;
@@ -67,6 +67,13 @@ public final class ModuleLog {
     }
 
     private static boolean readEnabled() {
+        Context context = appContext;
+        if (context != null) {
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(HOST_PREFS, Context.MODE_PRIVATE);
+                if (prefs.contains(KEY_ENABLED)) return prefs.getBoolean(KEY_ENABLED, false);
+            } catch (Throwable ignored) { }
+        }
         XposedInterface x = xposed;
         if (x == null) {
             return false;
@@ -79,6 +86,24 @@ public final class ModuleLog {
         }
     }
 
+    static boolean configuredEnabled(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(HOST_PREFS, Context.MODE_PRIVATE);
+            if (prefs.contains(KEY_ENABLED)) return prefs.getBoolean(KEY_ENABLED, false);
+        } catch (Throwable ignored) { }
+        return isEnabled();
+    }
+
+    /** Save in the host process. The new value takes effect after the host is restarted. */
+    static boolean setEnabledForNextStart(Context context, boolean value) {
+        try {
+            return context.getSharedPreferences(HOST_PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(KEY_ENABLED, value).commit();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** Called as soon as a usable {@link Context} is available in the target process. */
     public static void attachContext(Context context) {
         if (context == null || appContext != null) {
@@ -87,6 +112,8 @@ public final class ModuleLog {
         try {
             Context app = context.getApplicationContext();
             appContext = app != null ? app : context;
+            // A pre-context remote lookup may have cached a stale value.
+            enabled = null;
             if (!isEnabled()) {
                 return;
             }

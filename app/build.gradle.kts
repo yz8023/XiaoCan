@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.jessire.xiaocanpurify"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 29
+        versionName = "2.1.1-yz.1"
     }
 
     buildTypes {

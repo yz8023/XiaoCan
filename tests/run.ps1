@@ -18,6 +18,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
     & java -cp "work/regression;$cp" RegressionTests
     if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed' }
+    foreach ($test in @('NetworkInterceptorTest', 'io.github.jessire.xiaocanpurify.SettingsGroupsTest', 'io.github.jessire.xiaocanpurify.MatchPlacementGuardTest', 'io.github.jessire.xiaocanpurify.SettingsPaletteTest', 'io.github.jessire.xiaocanpurify.SettingsRowGeometryTest')) {
+        & java -cp "work/regression;$cp" $test
+        if ($LASTEXITCODE -ne 0) { throw "$test failed" }
+    }
 } finally {
     Pop-Location
 }

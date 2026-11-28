@@ -1,5 +1,8 @@
 package io.github.jessire.xiaocanpurify;
 
+import static io.github.jessire.xiaocanpurify.LayoutSettings.Item.*;
+import static io.github.jessire.xiaocanpurify.LayoutSettings.enabled;
+
 import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
@@ -20,15 +23,71 @@ public final class AdBlocker {
     private AdBlocker() {}
 
     public static void install(XposedInterface xposed, ClassLoader classLoader) {
+        hookAdInitTask(xposed, classLoader);
         hookSplashAdFactory(xposed, classLoader);
         hookSplashAdUtils(xposed, classLoader);
         hookSilentTaskEngine(xposed, classLoader);
         hookFeedAndBannerAds(xposed, classLoader);
-        hookUserCommerceGrid(xposed, classLoader);
         hookFloatingAds(xposed, classLoader);
         hookSearchRightBanner(xposed, classLoader);
         hookFlutterAdPlugins(xposed, classLoader);
+        hookInterstitialAdapter(xposed, classLoader);
         hookAdActivities(xposed);
+    }
+
+    /**
+     * 3.23.0 routes Lynx, Flutter, game and native interstitials through one adapter.
+     * Reward videos are user-initiated and stay untouched.
+     */
+    private static void hookInterstitialAdapter(XposedInterface xposed, ClassLoader cl) {
+        try {
+            Class<?> adapter = Class.forName("com.realtech.xiaocan.sigmob.InterstitialAdAdapter", false, cl);
+            Class<?> callback = Class.forName("com.realtech.common.service.AdCallback", false, cl);
+            Method onError = callback.getMethod("onError", String.class);
+            Method show = adapter.getDeclaredMethod("show", String.class, callback);
+            Method preload = adapter.getDeclaredMethod("preload", String.class, callback);
+            XposedInterface.Hooker block = chain -> {
+                Object cb = chain.getArg(1);
+                if (cb != null) {
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        try {
+                            onError.invoke(cb, "purified");
+                        } catch (Throwable ignored) {}
+                    });
+                }
+                return null;
+            };
+            xposed.hook(show).intercept(block);
+            xposed.hook(preload).intercept(block);
+            MainHook.log("Hooked InterstitialAdAdapter.show/preload");
+        } catch (ClassNotFoundException ignored) {
+            // Not present before 3.23.0.
+        } catch (Throwable t) {
+            MainHook.log("Interstitial adapter hook unavailable: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean allAdSdkPlacementsEnabled() {
+        return LayoutSettings.coldEnabled(HOME_FEED) && LayoutSettings.coldEnabled(HOME_TOP)
+                && LayoutSettings.coldEnabled(ORDER_AD) && LayoutSettings.coldEnabled(ORDER_VOUCHER_NATIVE_AD)
+                && LayoutSettings.coldEnabled(DETAIL_AD) && LayoutSettings.coldEnabled(USER_AD) && LayoutSettings.coldEnabled(MAIN_FLOAT);
+    }
+
+    private static void hookAdInitTask(XposedInterface xposed, ClassLoader cl) {
+        try {
+            Class<?> initTask = Class.forName("com.realtech.xiaocan.tasks.AdInitTaskKt", false, cl);
+            Method initAd = initTask.getDeclaredMethod("initAd", Context.class);
+            xposed.hook(initAd).intercept(chain -> {
+                if (LayoutSettings.isVerifiedHost3212() && allAdSdkPlacementsEnabled()) {
+                    MainHook.log("Skipped AdInitTaskKt.initAd (all ad SDK placements disabled)");
+                    return null;
+                }
+                return chain.proceed();
+            });
+            MainHook.log("Hooked AdInitTaskKt.initAd");
+        } catch (Throwable t) {
+            MainHook.log("AdInitTaskKt hook unavailable: " + t.getClass().getSimpleName());
+        }
     }
 
     private static void hookSplashAdFactory(XposedInterface xposed, ClassLoader cl) {
@@ -119,6 +178,7 @@ public final class AdBlocker {
             for (Method m : holderClass.getDeclaredMethods()) {
                 if ("bind".equals(m.getName())) {
                     xposed.hook(m).intercept(chain -> {
+                        if (!enabled(HOME_FEED)) return chain.proceed();
                         Object holder = chain.getThisObject();
                         if (holder != null) {
                             try {
@@ -149,6 +209,7 @@ public final class AdBlocker {
             for (Method m : bannerHolderClass.getDeclaredMethods()) {
                 if ("bind".equals(m.getName()) || "renderBanner".equals(m.getName())) {
                     xposed.hook(m).intercept(chain -> {
+                        if (!enabled(HOME_TOP)) return chain.proceed();
                         Object holder = chain.getThisObject();
                         if (holder != null) {
                             try {
@@ -174,40 +235,12 @@ public final class AdBlocker {
         } catch (Throwable ignored) {}
     }
 
-    private static void hookUserCommerceGrid(XposedInterface xposed, ClassLoader cl) {
-        try {
-            Class<?> gridModuleClass = Class.forName("com.realtech.user.pages.userv2.UserCommerceGridModule", false, cl);
-            for (Method m : gridModuleClass.getDeclaredMethods()) {
-                if ("render".equals(m.getName()) || "load".equals(m.getName())) {
-                    xposed.hook(m).intercept(chain -> {
-                        Object module = chain.getThisObject();
-                        if (module != null) {
-                            try {
-                                Field bf = module.getClass().getField("binding");
-                                Object binding = bf.get(module);
-                                if (binding != null) {
-                                    Method getRoot = binding.getClass().getMethod("getRoot");
-                                    View root = (View) getRoot.invoke(binding);
-                                    if (root != null) {
-                                        root.setVisibility(View.GONE);
-                                    }
-                                }
-                            } catch (Throwable ignored) {}
-                        }
-                        return null;
-                    });
-                }
-            }
-            MainHook.log("Hooked UserCommerceGridModule");
-        } catch (Throwable ignored) {}
-    }
-
     private static void hookFloatingAds(XposedInterface xposed, ClassLoader cl) {
         try {
             Class<?> floatingClass = Class.forName("com.realtech.xiaocan.ad.floating.FloatingAdManager", false, cl);
             for (Method m : floatingClass.getDeclaredMethods()) {
                 if ("show".equals(m.getName()) || "load".equals(m.getName()) || "attach".equals(m.getName())) {
-                    xposed.hook(m).intercept(chain -> null);
+                    xposed.hook(m).intercept(chain -> enabled(MAIN_FLOAT) ? null : chain.proceed());
                 }
             }
             MainHook.log("Hooked FloatingAdManager");
@@ -220,6 +253,7 @@ public final class AdBlocker {
             for (Method m : barLayoutClass.getDeclaredMethods()) {
                 if ("renderSearchRightBanner".equals(m.getName())) {
                     xposed.hook(m).intercept(chain -> {
+                        if (HomePagePurifier.ownsLiveSearchBanner() || !enabled(HOME_SEARCH_BANNER)) return chain.proceed();
                         Object barLayout = chain.getThisObject();
                         try {
                             Field searchViewField = barLayout.getClass().getField("searchView");
@@ -334,15 +368,19 @@ public final class AdBlocker {
             MainHook.log("Hooked NativeAd");
         } catch (Throwable ignored) {}
 
-        // WMBannerView
         try {
             Class<?> wmBannerView = Class.forName("com.windmill.sdk.banner.WMBannerView", false, cl);
-            for (Method m : wmBannerView.getDeclaredMethods()) {
-                if ("loadAd".equals(m.getName())) {
-                    xposed.hook(m).intercept(chain -> null);
+            for (Method m : wmBannerView.getMethods()) {
+                if ("loadAd".equals(m.getName()) && m.getReturnType() == void.class
+                        && m.getParameterCount() == 1
+                        && "WMBannerAdRequest".equals(m.getParameterTypes()[0].getSimpleName())) {
+                    // The newer SDK declares this method on the parent class.
+                    xposed.hook(m).intercept(chain -> wmBannerView.isInstance(chain.getThisObject())
+                            && allAdSdkPlacementsEnabled() ? null : chain.proceed());
+                    MainHook.log("Hooked banner loadAd: " + m.getDeclaringClass().getSimpleName());
+                    break;
                 }
             }
-            MainHook.log("Hooked WMBannerView.loadAd");
         } catch (Throwable ignored) {}
 
     }
@@ -365,7 +403,8 @@ public final class AdBlocker {
     }
 
     private static boolean isAdActivityName(String lowerName) {
-        return lowerName.contains("ttfulladactivity")
+        return lowerName.equals("com.realtech.advert.interstitialadhostactivity")
+                || lowerName.contains("ttfulladactivity")
                 || lowerName.contains("tobidrewardvideoactivity")
                 || lowerName.contains("douyindramaactivity")
                 || lowerName.contains("openadsdk")
