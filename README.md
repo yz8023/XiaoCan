@@ -4,7 +4,7 @@
 
 ## 版本与适配
 
-- **当前版本**: `2.1.1-yz.1` (`versionCode=29`), 基于上游 2.1.1
+- **当前版本**: `2.1.1-yz.2` (`versionCode=30`), 基于上游 2.1.1
 - **已核对宿主版本**: 小蚕霸王餐 `3.23.0` (`3070`)、`3.21.2` (`2985`)
 - **系统要求**: Android 8.0+ (`minSdk=26`), LSPosed / 兼容 libxposed API 102 的框架
 - **更新记录**: 完整变更见 [CHANGELOG.md](CHANGELOG.md)
@@ -43,7 +43,7 @@
 ## 安装与升级
 
 1. 从 [GitHub Releases](https://github.com/yz8023/XiaoCan/releases) 下载本仓库构建。上游 APK 可从 [上游 Releases](https://github.com/Jessire/XiaoCanPurify/releases) 获取，但与本仓库版本及签名可能不同。
-2. **升级提示**: 本仓库使用调试签名，能否覆盖安装取决于 APK 签名是否与已安装版本一致；签名不同需要先卸载，卸载可能清除模块数据，请先备份。
+2. **升级提示**: 本仓库 2.1.1-yz.2 使用新的正式签名，与旧版或上游签名不同需先卸载；卸载可能清除模块数据，请先备份。之后使用同一密钥签名的版本才能覆盖升级。
 3. 在 LSPosed Manager 中启用「小蚕净化」模块, 并在作用域中勾选 **小蚕霸王餐** (`com.realtech.xiaocan`).
 4. 强制停止并重新启动小蚕霸王餐即可生效.
 
@@ -75,6 +75,7 @@ powershell -File tests/run.ps1
 - **运行日志**：小蚕 → 我的 → 设置 → 小蚕净化设置 → 右上角「更多」→「运行日志设置」。默认关闭；修改后重启小蚕生效。开启后日志及未捕获异常堆栈写入 `Android/data/com.realtech.xiaocan/files/XiaoCanPurify.log`，也会尝试写入应用私有目录和下载目录。日志可能含敏感信息，分享前请检查。原版远程日志设置在未手动设置新开关时作为兼容回退。
 - **网络拦截容错**：过滤或模拟响应内部失败时尽量放行，反射调用失败转换为 `IOException`；原始网络异常按其类型传递。
 - **上游同步**：`bash sync-upstream.sh` 使用普通合并保留本仓库历史；出现冲突时需人工处理，避免强制推送。
-- CI 当前发布文件名仍为 `XiaoCanPurify-1.0.0-release.apk`，以模块实际版本号为准；使用调试签名，跨构建或与上游 APK 签名不一致时不能直接覆盖安装。卸载可能清除模块数据，请先备份。
+- 正式构建需要配置 `XIAOCAN_KEYSTORE_PATH`、`XIAOCAN_KEYSTORE_PASSWORD`、`XIAOCAN_KEY_ALIAS` 和 `XIAOCAN_KEY_PASSWORD` 环境变量；未配置时 Release 打包会失败，不会回退到调试签名。切勿提交密钥或密码。手动运行 GitHub Actions 构建前，需在仓库 Secrets 中配置 `XIAOCAN_KEYSTORE_BASE64`（PKCS12 文件的 Base64）、`XIAOCAN_KEYSTORE_PASSWORD`、`XIAOCAN_KEY_ALIAS`、`XIAOCAN_KEY_PASSWORD`；密钥未配置时不会产生可发布的 APK。工作流仅手动触发、上传构建产物，不会自动发布 Release。
+- 上游及旧版 APK 和本版正式签名不同，升级前请备份数据并卸载旧版。
 
 本仓库的合并版本需要在设备上验证；上游文档中的宿主适配说明不代表本分支已经完成真机测试。
